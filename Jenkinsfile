@@ -54,7 +54,7 @@ pipeline {
 
                     curl -fsS \
                         --retry 10 \
-                        --retry-connrefused \
+                        --retry-all-errors \
                         --retry-delay 2 \
                         http://127.0.0.1:18080/ \
                         -o response.html
