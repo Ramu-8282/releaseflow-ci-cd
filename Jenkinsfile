@@ -84,7 +84,7 @@ pipeline {
                         export DOCKER_CONFIG=$(mktemp -d)
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 
-                        printf '%s\\n' "$DOCKERHUB_TOKEN" | \
+                        printf '%s' "$DOCKERHUB_TOKEN" | \
                             docker login \
                             -u "$DOCKERHUB_USER" \
                             --password-stdin
@@ -100,15 +100,83 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy to AWS EC2') {
+            steps {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'docker-ec2-ssh',
+                    keyFileVariable: 'DEPLOY_KEY'
+                )]) {
+                    sh '''
+                        set +x
+                        set -e
+
+                        ssh -i "$DEPLOY_KEY" \
+                            -o IdentitiesOnly=yes \
+                            -o BatchMode=yes \
+                            -o ConnectTimeout=10 \
+                            -o StrictHostKeyChecking=yes \
+                            releaseflow-docker \
+                            "set -e
+
+                            docker pull ramu252/releaseflow:${BUILD_NUMBER}
+
+                            if docker container inspect releaseflow-web >/dev/null 2>&1; then
+                                docker rm -f releaseflow-web
+                            fi
+
+                            docker run -d \
+                                --name releaseflow-web \
+                                --restart unless-stopped \
+                                -p 80:80 \
+                                ramu252/releaseflow:${BUILD_NUMBER}"
+
+                        echo "Application deployed successfully"
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Live Deployment') {
+            steps {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'docker-ec2-ssh',
+                    keyFileVariable: 'DEPLOY_KEY'
+                )]) {
+                    sh '''
+                        set +x
+                        set -e
+
+                        ssh -i "$DEPLOY_KEY" \
+                            -o IdentitiesOnly=yes \
+                            -o BatchMode=yes \
+                            -o ConnectTimeout=10 \
+                            -o StrictHostKeyChecking=yes \
+                            releaseflow-docker \
+                            'set -e
+
+                            BODY=$(curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://localhost/)
+
+                            printf "%s" "$BODY" | grep -q "ReleaseFlow is running"
+
+                            curl -fsS http://localhost/style.css -o /dev/null
+
+                            docker ps --filter name=releaseflow-web
+
+                            echo "Live deployment verified successfully"'
+                    '''
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'ReleaseFlow Pipeline SUCCESS'
+            echo 'ReleaseFlow CI/CD Pipeline SUCCESS'
         }
 
         failure {
-            echo 'ReleaseFlow Pipeline FAILED'
+            echo 'ReleaseFlow CI/CD Pipeline FAILED'
         }
     }
 }
