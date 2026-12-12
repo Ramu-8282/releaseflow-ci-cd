@@ -1,6 +1,6 @@
 # ReleaseFlow
 
-Automated CI/CD Pipeline on AWS EC2 using GitHub Actions, Docker and Nginx.
+Automated CI/CD Pipeline on AWS EC2 using Jenkins, Docker and Nginx.
 
 Author: Annam Ramu
 
