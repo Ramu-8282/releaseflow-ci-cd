@@ -69,15 +69,46 @@ pipeline {
                 '''
             }
         }
+
+        stage('Docker Hub Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        set -e
+
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        printf '%s\\n' "$DOCKERHUB_TOKEN" | \
+                            docker login \
+                            -u "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker tag releaseflow:${BUILD_NUMBER} \
+                            ${DOCKERHUB_USER}/releaseflow:${BUILD_NUMBER}
+
+                        docker push \
+                            ${DOCKERHUB_USER}/releaseflow:${BUILD_NUMBER}
+
+                        echo "Docker image published successfully"
+                    '''
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'ReleaseFlow CI Pipeline SUCCESS'
+            echo 'ReleaseFlow Pipeline SUCCESS'
         }
 
         failure {
-            echo 'ReleaseFlow CI Pipeline FAILED'
+            echo 'ReleaseFlow Pipeline FAILED'
         }
     }
 }
